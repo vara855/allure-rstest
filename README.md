@@ -63,7 +63,7 @@ import {
 const options = {
   resultsDir: './allure-results',
   writerMode: 'fast',
-  reportMatchers: false,
+  reportMatchers: 'failed',
 } satisfies AllureRstestReporterConfig;
 
 export default defineConfig({
@@ -213,7 +213,7 @@ await squad('alpha');
 | `categories` | `Category[]` | Defect category definitions |
 | `environmentInfo` | `Record<string, string \| undefined>` | Environment information |
 | `listeners` | `LifecycleListener[]` | Result lifecycle hooks |
-| `reportMatchers` | `boolean` | Turn `expect` calls into steps. Defaults to `true` |
+| `reportMatchers` | `boolean \| 'failed'` | Record all assertions (`true`, default), only unsuccessful assertions (`'failed'`), or none (`false`). |
 | `writerMode` | `"durable" \| "fast"` | Defaults to `"durable"`. See [Performance](#performance) for the trade-off. |
 | `cleanResults` | `boolean` | Remove stale Allure artifacts from `resultsDir` at run start. Defaults to `true` |
 | `enabled` | `boolean` | Run the integration as a no-op when `false`. Defaults to the `ALLURE_ENABLED` env var, or `true` |
@@ -227,20 +227,32 @@ Masking leaves test titles, explicit step names, labels, links, screenshots and 
 The default `durable` writer uses the Allure SDK. Set `writerMode: 'fast'` on the
 reporter to write each test result to a temporary file and rename it into place without
 a per-result `fsync`. Readers see complete JSON files. A power loss or OS crash can
-lose recent results. Attachments and other files still use the SDK writer.
+lose recent results. Up to eight writes run concurrently. The reporter waits for
+pending writes at the end of the run and surfaces the first write error. Wait for
+the run to finish before collecting artifacts. Attachments and other files still
+use the SDK writer.
 
-Set `reportMatchers: false` in the shared options passed to the reporter and
-`allureEnv` to skip assertion instrumentation in the workers. Setting it on the
-reporter alone filters steps after collection. Manual steps work in both cases.
+Use `reportMatchers: 'failed'` to keep failed assertions, including soft failures,
+without adding a step for every successful check. Workers format values only on
+failure, so a matcher that mutates its input can show the value after the change.
+Use `false` to skip matcher instrumentation entirely. Both modes keep manual steps,
+attachments and test errors. Pass the same options to `allureEnv` and the reporter
+or use `withAllure`. Setting the option on the reporter alone filters steps after
+collection and misses the worker savings.
 
-| Workload | Rstest alone | Durable | Fast | Durable, matchers off | Fast, matchers off |
-|---|---:|---:|---:|---:|---:|
-| Node.js, 200 tests | 369 ms | 2,082 ms | 610 ms | 1,930 ms | 502 ms |
-| Headless Chromium, 50 tests | 992 ms | 1,689 ms | 1,348 ms | 1,478 ms | 1,175 ms |
+| Writer | Matcher steps | Node.js, 200 tests | Headless Chromium, 50 tests |
+|---|---|---:|---:|
+| Rstest alone | — | 349 ms | 912 ms |
+| Durable | All | 2,129 ms | 1,628 ms |
+| Durable | Off | 1,997 ms | 1,364 ms |
+| Fast | All | 499 ms | 1,300 ms |
+| Fast | Failed only | 432 ms | 1,246 ms |
+| Fast | Off | 401 ms | 1,192 ms |
 
 Each test runs 20 passing `expect(j).toBe(j)` checks in a single spec. Both writers
-produced 865 kB of result JSON in Node.js and 223 kB in Chromium. Disabling matcher
-steps reduced this to 173 kB and 50 kB respectively.
+produced 865 kB of result JSON in Node.js and 223 kB in Chromium with all steps.
+Both `'failed'` and `false` reduced this to 173 kB and 50 kB respectively on this
+all-passing workload.
 
 These are end-to-end medians from five fresh CLI processes per case after one warm-up,
 with rotating run order, the default Rstest reporter and an empty output directory.
