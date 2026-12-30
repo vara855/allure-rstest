@@ -2,7 +2,7 @@ import type { RuntimeMessage } from 'allure-js-commons/sdk';
 import { isGlobalRuntimeMessage } from 'allure-js-commons/sdk';
 import { BaseMessageTestRuntime } from 'allure-js-commons/sdk/runtime';
 
-import { type RstestTask, getCurrentTask } from './currentTask.js';
+import { getCurrentTask, type RstestTask } from './taskContext.js';
 
 export const ALLURE_RUNTIME_MESSAGES_META_KEY = 'allureRuntimeMessages';
 export const ALLURE_GLOBAL_RUNTIME_MESSAGES_META_KEY = 'allureGlobalRuntimeMessages';
@@ -41,8 +41,12 @@ const addOrphanMessage = (message: RuntimeMessage): void => {
 };
 
 export class BaseRstestTestRuntime extends BaseMessageTestRuntime {
+  constructor(private readonly boundTask?: RstestTask) {
+    super();
+  }
+
   sendMessageSync(message: RuntimeMessage): void {
-    const task = getCurrentTask();
+    const task = this.boundTask ?? getCurrentTask();
     if (!task) {
       if (isGlobalRuntimeMessage(message)) addOrphanMessage(message);
       else console.error('allure-rstest: unable to resolve the current test.');

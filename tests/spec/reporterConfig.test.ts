@@ -1,5 +1,10 @@
 import { expect, test } from '@rstest/core';
 import { runRstestInlineTest } from '../harness.js';
+import { getCurrentTask } from '../../src/taskContext.js';
+
+test('resolves the current task in the harness', () => {
+  expect(getCurrentTask()?.id).toBeTruthy();
+});
 
 const passingSpec = {
   'spec/config.test.ts': `
