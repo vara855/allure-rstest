@@ -15,6 +15,7 @@ export type RstestTestLike = {
   testPath: string;
   parentNames?: string[];
   project?: string;
+  allureId?: string;
 };
 
 export type TestMetadata = {
@@ -55,5 +56,6 @@ export const existsInTestPlan = (test: RstestTestLike, testPlan?: TestPlanV1): b
   if (!testPlan) return true;
   const { fullName, labels } = getTestMetadata(test);
   const { value: id } = labels.find(({ name }) => name === LabelName.ALLURE_ID) ?? {};
-  return includedInTestPlan(testPlan, { fullName, id });
+  const effectiveId = test.allureId ?? id;
+  return includedInTestPlan(testPlan, { fullName, id: effectiveId });
 };

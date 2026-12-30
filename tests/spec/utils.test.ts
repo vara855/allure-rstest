@@ -29,3 +29,29 @@ test('matches a test plan by allure id', () => {
   expect(existsInTestPlan(subject, { version: '1.0', tests: [{ id: 42 }] })).toBe(true);
   expect(existsInTestPlan(subject, { version: '1.0', tests: [{ id: 7 }] })).toBe(false);
 });
+
+test('matches declarative ids and project suite selectors', () => {
+  expect(
+    existsInTestPlan(
+      {
+        name: 'charges',
+        testPath: `${process.cwd()}/tests/spec/billing.test.ts`,
+        parentNames: ['Rstest:_internal_root_suite', 'Billing'],
+        project: 'unit',
+        allureId: '42',
+      },
+      { version: '1.0', tests: [{ id: 42 }] },
+    ),
+  ).toBe(true);
+  expect(
+    existsInTestPlan(
+      {
+        name: 'charges',
+        testPath: `${process.cwd()}/tests/spec/billing.test.ts`,
+        parentNames: ['Rstest:_internal_root_suite', 'Billing'],
+        project: 'unit',
+      },
+      { version: '1.0', tests: [{ selector: 'unit:tests/spec/billing.test.ts#Billing charges' }] },
+    ),
+  ).toBe(true);
+});
