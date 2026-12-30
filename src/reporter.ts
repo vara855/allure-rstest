@@ -62,6 +62,7 @@ const DEFAULT_RESULTS_DIR = './allure-results';
 export default class AllureRstestReporter implements Reporter {
   readonly flushOutputStreams = false;
   #runtime: ReporterRuntime;
+  #fastWriter?: FastFileSystemWriter;
   #startTimes = new Map<string, number>();
   #resultsDir: string;
   #reportMatchers: boolean | 'failed';
@@ -127,12 +128,12 @@ export default class AllureRstestReporter implements Reporter {
     this.#enabled = enabled ?? !isAllureDisabled();
     this.#maskSensitiveData = maskSensitiveData ?? false;
     this.#reportConsoleErrors = reportConsoleErrors ?? false;
+    if (writerMode === 'fast' && !process.env.ALLURE_TEST_MODE) {
+      this.#fastWriter = new FastFileSystemWriter({ resultsDir: this.#resultsDir });
+    }
     this.#runtime = new ReporterRuntime({
       ...rest,
-      writer:
-        writerMode === 'fast' && !process.env.ALLURE_TEST_MODE
-          ? new FastFileSystemWriter({ resultsDir: this.#resultsDir })
-          : createDefaultWriter({ resultsDir: this.#resultsDir }),
+      writer: this.#fastWriter ?? createDefaultWriter({ resultsDir: this.#resultsDir }),
       listeners,
     });
   }
@@ -278,12 +279,13 @@ export default class AllureRstestReporter implements Reporter {
     this.#runtime.writeTest(uuid);
   }
 
-  onTestRunEnd(): void {
+  async onTestRunEnd(): Promise<void> {
     if (!this.#enabled) return;
     if (!this.#sawSetupFlag && this.#startTimes.size > 0) {
       // eslint-disable-next-line no-console
       console.error(MISSING_SETUP_MESSAGE);
     }
+    await this.#fastWriter?.flush();
   }
 
   onUserConsoleLog(log: UserConsoleLog): void {
