@@ -24,35 +24,50 @@ afterEach(() => {
   tempDir = undefined;
 });
 
-test('writes results atomically and creates the directory lazily', () => {
+test('flush waits for every write even if an earlier rename fails', async () => {
+  tempDir = mkdtempSync(join(tmpdir(), 'ar-fast-'));
+  const writer = new FastFileSystemWriter({ resultsDir: tempDir });
+  mkdirSync(join(tempDir, 'blocked-result.json'));
+  writer.writeResult(result('blocked'));
+  for (let i = 0; i < 32; i++) writer.writeResult(result(String(i)));
+  await expect(writer.flush()).rejects.toThrow();
+  expect(readdirSync(tempDir)).toHaveLength(33);
+  await writer.flush();
+});
+
+test('writes results atomically and creates the directory lazily', async () => {
   tempDir = mkdtempSync(join(tmpdir(), 'ar-fast-'));
   const resultsDir = join(tempDir, 'results');
   const writer = new FastFileSystemWriter({ resultsDir });
 
   expect(existsSync(resultsDir)).toBe(false);
   writer.writeResult(result('one'));
+  await writer.flush();
 
   expect(readFileSync(join(resultsDir, 'one-result.json'), 'utf8')).toContain('"uuid":"one"');
 });
 
-test('recreates the results directory when it is removed between writes', () => {
+test('recreates the results directory when it is removed between writes', async () => {
   tempDir = mkdtempSync(join(tmpdir(), 'ar-fast-'));
   const resultsDir = join(tempDir, 'results');
   const writer = new FastFileSystemWriter({ resultsDir });
   writer.writeResult(result('one'));
+  await writer.flush();
   rmSync(resultsDir, { recursive: true });
 
   writer.writeResult(result('two'));
+  await writer.flush();
 
   expect(existsSync(join(resultsDir, 'two-result.json'))).toBe(true);
 });
 
-test('removes the temporary file if the final rename fails', () => {
+test('removes the temporary file if the final rename fails', async () => {
   tempDir = mkdtempSync(join(tmpdir(), 'ar-fast-'));
   const writer = new FastFileSystemWriter({ resultsDir: tempDir });
   mkdirSync(join(tempDir, 'blocked-result.json'));
 
-  expect(() => writer.writeResult(result('blocked'))).toThrow();
+  writer.writeResult(result('blocked'));
+  await expect(writer.flush()).rejects.toThrow();
   expect(readdirSync(tempDir)).toEqual(['blocked-result.json']);
 });
 
