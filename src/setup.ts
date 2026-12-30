@@ -17,6 +17,7 @@ import {
 } from './runtime.js';
 import { existsInTestPlan } from './utils.js';
 import { isAllureDisabled } from './env.js';
+import { getPlanEntry } from './chai.js';
 
 if (isAllureDisabled()) {
   (globalThis as Record<string, unknown>).allure = allureRstestNoopLegacyApi;
@@ -34,15 +35,11 @@ if (isAllureDisabled()) {
 
   beforeEach((ctx) => {
     const task = ctx.task as RstestTask;
+
     resetMessages(task);
     task.meta[ALLURE_SETUP_FLAG_META_KEY] = true;
     task.meta[ALLURE_THREAD_META_KEY] = process.env.RSTEST_WORKER_ID ?? null;
-    if (
-      !existsInTestPlan(
-        { name: task.name, testPath: task.filepath ?? '', parentNames: undefined },
-        testPlan,
-      )
-    ) {
+    if (testPlan && !existsInTestPlan(getPlanEntry(ctx), testPlan)) {
       task.meta[ALLURE_SKIP_META_KEY] = true;
       ctx.skip();
     }
