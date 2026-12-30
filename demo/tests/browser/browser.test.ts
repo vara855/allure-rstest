@@ -2,9 +2,6 @@ import { page } from '@rstest/browser';
 import { expect, test } from '@rstest/core';
 import { attachment, feature, step } from 'allure-rstest';
 
-// Browser mode runs these tests in a real Chromium instance. Per-test Allure metadata is a
-// documented v1 limitation (no AsyncLocalStorage in the browser), so these tests verify that
-// the Allure API stays usable without throwing and that the run produces real browser results.
 test('runs the Allure API in a browser', async () => {
   await feature('Browser Mode');
   await step('query the live DOM', async () => {

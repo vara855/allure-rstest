@@ -2,18 +2,51 @@
 
 [Allure Report](https://allurereport.org/) integration for the [rstest](https://github.com/web-infra-dev/rstest) test runner.
 
-> Not battle tested. Almost fully vibe-coded, but design is inspired by [allure-vitest](https://github.com/allure-framework/allure-js/tree/main/packages/allure-vitest) and DX improved according to hands on experience of allure-jest and allure-vitest. 
+Use Rstest with Allure Report or Allure TestOps. The reporter writes a result for each test,
+including suite names, labels, steps, attachments and assertion failures.
 
-## Installation
+## Get started
+
+Use Node.js 20.19+ on the 20.x line or Node.js 22.12+.
 
 ```bash
-npm install --save-dev allure-rstest
+npm install --save-dev @rstest/core@1.0.1 allure-rstest allure-js-commons
 ```
 
-## Configuration
+Add the integration to `rstest.config.ts`.
 
-Both lines are required. `rstest` does not let a reporter append `setupFiles` for you,
-so the setup file is wired up manually.
+```ts
+import { defineConfig } from '@rstest/core';
+import { withAllure } from 'allure-rstest/config';
+
+export default defineConfig(withAllure({}));
+```
+
+Create `checkout.test.ts`.
+
+```ts
+import { expect, test } from '@rstest/core';
+import { feature, step } from 'allure-rstest';
+
+test('calculates the total', async () => {
+  await feature('Checkout');
+  await step('apply discount', () => {
+    expect(100 - 10).toBe(90);
+  });
+});
+```
+
+Run `npx rstest run`. Open `allure-results` with Allure Report or upload the directory
+to Allure TestOps. The result for `calculates the total` should contain the feature
+`Checkout` and an assertion inside the `apply discount` step.
+
+See the [demo](https://github.com/vara855/allure-rstest/tree/master/demo) for a project
+that runs both Node.js and Chromium tests.
+
+## Manual configuration
+
+If you manage setup files and reporters separately, register both entries yourself.
+Use either this configuration or `withAllure`.
 
 ```ts
 // rstest.config.ts
@@ -126,47 +159,89 @@ await squad('alpha');
 | `reportMatchers` | `boolean` | Turn `expect` calls into steps. Defaults to `true` |
 | `cleanResults` | `boolean` | Remove stale Allure artifacts from `resultsDir` at run start. Defaults to `true` |
 | `enabled` | `boolean` | Run the integration as a no-op when `false`. Defaults to the `ALLURE_ENABLED` env var, or `true` |
+| `maskSensitiveData` | `boolean` | Replace parameter values, matcher names and error details in Allure output. Defaults to `false` |
+| `reportConsoleErrors` | `boolean` | Include intercepted stderr (including warnings) as global errors. Defaults to `false` |
+
+Masking leaves test titles, explicit step names, labels, links, screenshots and attachment contents visible. It does not redact the terminal or other reporters. Review artifacts before sharing them.
 
 ## Disabling
 
-To run rstest with zero Allure side effects (for example, in fast local development while
-keeping the report only on CI), either set the env var for the whole run:
+Use `withAllure(config, { enabled: false })` to leave the original configuration untouched.
+For manual setups, set `ALLURE_ENABLED=false` before running Rstest to disable both the setup
+and reporter. Passing `enabled: false` to the reporter alone only disables its output.
+
+## Browser Mode
+
+Install the browser provider and Chromium alongside Rstest.
 
 ```bash
-ALLURE_ENABLED=false npm test
+npm install -D @rstest/browser@1.0.1 playwright
+npx playwright install chromium
 ```
-
-or pass `enabled: false` to the reporter:
 
 ```ts
-new AllureRstestReporter({ enabled: false }),
+import { withAllure } from 'allure-rstest/config';
+
+export default withAllure({
+  browser: { enabled: true, provider: 'playwright', headless: true, screenshotFailures: true },
+});
 ```
 
-When disabled, the setup file skips wrapping `test`/`it`, matchers and the runtime, and
-the reporter writes nothing. The deprecated `globalThis.allure` object stays defined as a
-no-op, so existing code using it keeps working.
+`withAllure` preserves existing reporters and adds setup files to inline projects.
+Configure projects referenced by file path in their own files. For manual browser setup,
+use `allure-rstest/browser/setup` alongside the reporter.
 
-## Browser mode
+| Feature | Node.js | Chromium |
+|---|---|---|
+| Title labels and `allureMeta` | Yes | Yes |
+| Steps, runtime labels, text and binary attachments | Yes | Yes |
+| Local file paths | Yes | Unsupported |
+| Assertion steps | `expect` | `expect` and `expect.element` |
+| Test plan | Yes | Via `withAllure` |
+
+Rstest supplies screenshots for failed attempts when capture is enabled. The reporter
+attaches them to the corresponding attempt. Earlier failures appear as steps such as
+`Attempt 1`. The last attempt determines the test status.
+
+### Concurrent browser tests
+
+When tests overlap, the browser cannot reliably attribute global Allure calls or automatic
+matcher steps. Bind a runtime to the test's own task for explicit steps, labels and attachments.
 
 ```ts
-setupFiles: ['allure-rstest/browser/setup'],
+import { test } from '@rstest/core';
+import { createRstestBrowserRuntime } from 'allure-rstest/browser';
+
+test.concurrent('search', async ({ task }) => {
+  const runtime = createRstestBrowserRuntime(task);
+  await runtime.label('feature', 'Search');
+  await runtime.step('load results', async () => {
+    await runtime.attachment('query', 'coffee', { contentType: 'text/plain' });
+  });
+});
 ```
 
-## Limitations
+## Test plans
 
-- **Testplan does not work in browser mode.** rstest has neither `browser.commands` nor
-  `provide`/`inject`, so there is no way to read the testplan file from the browser.
-- **Per-test metadata is not captured in browser mode (v1).** Browsers have no
-  `AsyncLocalStorage`, so the running test cannot be resolved and Allure API calls inside
-  a browser test are no-ops. Browser mode runs the tests and produces results, but steps,
-  attachments and labels are not reported per test.
-- The integration relies on an internal rstest detail (`globalThis["@rstest/core"]`) and
-  is verified against `@rstest/core@1.0.1`. On a minor version mismatch the package
-  prints a warning.
+Set `ALLURE_TESTPLAN_PATH` before starting Rstest. Use an ID in the title
+(`@allure.id:42`) or in `allureMeta({ allureId: '42' })`. For a selector, copy the
+`fullName` from the result JSON, including the project and suite names.
+Runtime labels are added after selection.
 
-## Contribution
+```json
+{ "version": "1.0", "tests": [{ "id": 42 }, { "selector": "node:tests/demo.test.ts#Billing declarative meta" }] }
+```
 
-Welcome.
+## Compatibility
+
+Verified with Rstest 1.0.1. The Node.js wrapper relies on the internal Rstest API.
+If setup diagnostics appear, check the installed version and the setup path for each project.
+
+## Development
+
+Run `npm ci` and `npx playwright install chromium`. After editing the package, run
+`npm run build` before `npm test` because the integration tests load the built files.
+Run `npx rstest run -c tests/rstest.worker.config.ts` for worker context tests.
 
 ## License
 
