@@ -5,6 +5,26 @@ import { existsInTestPlan, type RstestTestLike } from './utils.js';
 import { isAllureDisabled } from './env.js';
 import AllureRstestReporter, { type AllureRstestReporterConfig } from './reporter.js';
 
+export { default as AllureRstestReporter } from './reporter.js';
+export type { AllureRstestReporterConfig } from './reporter.js';
+
+export const allureEnv = (options: AllureRstestReporterConfig = {}): Record<string, string> => ({
+  ALLURE_RSTEST_REPORT_MATCHERS: options.reportMatchers === false ? '0' : '1',
+  ...(options.enabled === undefined ? {} : { ALLURE_ENABLED: options.enabled ? '1' : '0' }),
+  ...(process.env.ALLURE_TESTPLAN_PATH ? { ALLURE_RSTEST_TESTPLAN: '1' } : {}),
+});
+
+export const allureBrowserCommands = (): NonNullable<
+  NonNullable<RstestConfig['browser']>['commands']
+> => {
+  if (!process.env.ALLURE_TESTPLAN_PATH) return {};
+  const plan = parseTestPlan();
+  return {
+    allureRstestReadTestPlan: (ctx: BrowserCommandContext, test: RstestTestLike) =>
+      existsInTestPlan({ ...test, project: ctx.projectName, testPath: ctx.testPath }, plan),
+  };
+};
+
 const addSetup = <T extends Pick<RstestConfig, 'setupFiles' | 'browser' | 'env'>>(
   config: T,
   reportMatchers: boolean,
@@ -14,23 +34,21 @@ const addSetup = <T extends Pick<RstestConfig, 'setupFiles' | 'browser' | 'env'>
   const files = config.setupFiles ?? [];
   const entries = Array.isArray(files) ? files : [files];
   const setupFiles = entries.includes(setup) ? entries : [...entries, setup];
+  const env = allureEnv({ reportMatchers });
+  if (!browser?.enabled) delete env.ALLURE_RSTEST_TESTPLAN;
   const result = {
     ...config,
     setupFiles,
-    env: { ...config.env, ALLURE_RSTEST_REPORT_MATCHERS: reportMatchers ? '1' : '0' },
-  } as T;
+    env: { ...config.env, ...env },
+  };
   if (!browser?.enabled || !process.env.ALLURE_TESTPLAN_PATH) return result;
 
-  const plan = parseTestPlan();
-  const matches = (ctx: BrowserCommandContext, test: RstestTestLike) =>
-    existsInTestPlan({ ...test, project: ctx.projectName, testPath: ctx.testPath }, plan);
-
+  const commands = allureBrowserCommands();
   return {
     ...result,
-    env: { ...result.env, ALLURE_RSTEST_TESTPLAN: '1' },
     browser: {
       ...browser,
-      commands: { ...browser.commands, allureRstestReadTestPlan: matches },
+      commands: { ...browser.commands, ...commands },
     },
   };
 };
@@ -45,7 +63,10 @@ export const withAllure = (
   const reportMatchers = options.reportMatchers ?? true;
   const result = {
     ...config,
-    reporters: [...(Array.isArray(reporters) ? reporters : [reporters]), new AllureRstestReporter(options)],
+    reporters: [
+      ...(Array.isArray(reporters) ? reporters : [reporters]),
+      new AllureRstestReporter(options),
+    ],
   };
   if (!config.projects?.length) return addSetup(result, reportMatchers);
   return {

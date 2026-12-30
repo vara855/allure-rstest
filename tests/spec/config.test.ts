@@ -1,8 +1,29 @@
 import { join } from 'node:path';
 import { describe, expect, test } from '@rstest/core';
 
-import { withAllure } from '../../src/config.js';
+import { allureBrowserCommands, allureEnv, withAllure } from '../../src/config.js';
 import { runRstestInlineTest } from '../harness.js';
+
+describe('manual config helpers', () => {
+  test('builds environment flags without mutating process env', () => {
+    const previous = process.env.ALLURE_TESTPLAN_PATH;
+    delete process.env.ALLURE_TESTPLAN_PATH;
+    expect(allureEnv({ reportMatchers: false, enabled: false })).toEqual({
+      ALLURE_RSTEST_REPORT_MATCHERS: '0',
+      ALLURE_ENABLED: '0',
+    });
+    if (previous === undefined) delete process.env.ALLURE_TESTPLAN_PATH;
+    else process.env.ALLURE_TESTPLAN_PATH = previous;
+  });
+
+  test('returns no browser commands when no test plan is configured', () => {
+    const previous = process.env.ALLURE_TESTPLAN_PATH;
+    delete process.env.ALLURE_TESTPLAN_PATH;
+    expect(allureBrowserCommands()).toEqual({});
+    if (previous === undefined) delete process.env.ALLURE_TESTPLAN_PATH;
+    else process.env.ALLURE_TESTPLAN_PATH = previous;
+  });
+});
 
 describe('withAllure', () => {
   test('adds defaults and the node setup', () => {
@@ -16,7 +37,10 @@ describe('withAllure', () => {
   test('passes reportMatchers to workers and keeps existing env', () => {
     const config = withAllure({ env: { EXISTING: '1' } }, { reportMatchers: false });
 
-    expect(config.env).toEqual({ EXISTING: '1', ALLURE_RSTEST_REPORT_MATCHERS: '0' });
+    expect(config.env).toEqual({
+      EXISTING: '1',
+      ALLURE_RSTEST_REPORT_MATCHERS: '0',
+    });
   });
 
   test('does not put matcher messages in task metadata when disabled', async () => {
@@ -51,7 +75,10 @@ describe('withAllure', () => {
 
     const metadata = JSON.parse(result.stdout.match(/META:(.*)/)?.[1] ?? '{}');
     expect(metadata.allureRuntimeMessages).toEqual([
-      expect.objectContaining({ type: 'step_start', data: expect.objectContaining({ name: 'manual' }) }),
+      expect.objectContaining({
+        type: 'step_start',
+        data: expect.objectContaining({ name: 'manual' }),
+      }),
       expect.objectContaining({ type: 'step_stop' }),
     ]);
     expect(result.exitCode).toBe(0);
@@ -63,7 +90,10 @@ describe('withAllure', () => {
   });
 
   test('keeps the configured reporters and avoids duplicate setup entries', () => {
-    const config = withAllure({ reporters: 'dot', setupFiles: 'allure-rstest/setup' });
+    const config = withAllure({
+      reporters: 'dot',
+      setupFiles: 'allure-rstest/setup',
+    });
     expect(config.setupFiles).toEqual(['allure-rstest/setup']);
     expect(config.reporters).toEqual(['dot', expect.anything()]);
   });
@@ -74,7 +104,10 @@ describe('withAllure', () => {
         projects: [
           'shared',
           { name: 'node', setupFiles: ['custom'] },
-          { name: 'browser', browser: { provider: 'playwright', enabled: true } },
+          {
+            name: 'browser',
+            browser: { provider: 'playwright', enabled: true },
+          },
         ],
       },
       { reportMatchers: false },
