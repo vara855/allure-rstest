@@ -9,6 +9,14 @@ const messages = (ctx: { task: { meta: Record<string, unknown> } }): RuntimeMess
     (message) => !isMatcherMessage(message),
   );
 
+test('stores adjacent matcher events once while keeping manual step boundaries', async (ctx) => {
+  await step('manual', () => {
+    expect(1).toBe(1);
+  });
+  const events = ctx.task.meta[ALLURE_RUNTIME_MESSAGES_META_KEY] as RuntimeMessage[];
+  expect(events.map(isMatcherMessage)).toEqual([false, true, false]);
+});
+
 test('metadata message lands in task.meta', async (ctx) => {
   await feature('Checkout');
   expect(messages(ctx)).toEqual([

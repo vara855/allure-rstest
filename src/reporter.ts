@@ -41,7 +41,7 @@ import {
 import { MISSING_SETUP_MESSAGE } from './diagnostics.js';
 import { cleanResultsDir } from './clean.js';
 import { readAllureMeta, toRuntimeMessages } from './meta.js';
-import { isMatcherMessage } from './matcherMessages.js';
+import { expandMatchers, isMatcherMessage } from './matcherMessages.js';
 import { getTestMetadata } from './utils.js';
 import { isAllureDisabled } from './env.js';
 import { FastFileSystemWriter } from './fastWriter.js';
@@ -214,7 +214,7 @@ export default class AllureRstestReporter implements Reporter {
 
     const runtimeMessages = meta[ALLURE_RUNTIME_MESSAGES_META_KEY];
     const rawRuntimeMessages = Array.isArray(runtimeMessages)
-      ? (runtimeMessages as RuntimeMessage[])
+      ? expandMatchers(runtimeMessages)
       : [];
     const filtered =
       this.#reportMatchers === 'failed'
