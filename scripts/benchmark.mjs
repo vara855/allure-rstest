@@ -26,6 +26,7 @@ const cases = ['node', 'browser'].flatMap((mode) => {
     { name: mode + ' default', mode, count, dist: currentDist, matchers: true },
     { name: mode + ' off', mode, count, dist: currentDist },
     { name: mode + ' fast', mode, count, dist: currentDist, matchers: true, writerMode: 'fast' },
+    { name: mode + ' fast failed', mode, count, dist: currentDist, matchers: 'failed', writerMode: 'fast' },
     { name: mode + ' fast off', mode, count, dist: currentDist, writerMode: 'fast' },
     ...(oldDist ? [{ name: mode + ' old off', mode, count, dist: oldDist }] : []),
   ];
@@ -61,7 +62,7 @@ const run = (testDir, testCase) => {
   const resultsDir = join(testDir, 'allure-results');
   rmSync(resultsDir, { recursive: true, force: true });
   const expectedFiles = testCase.dist ? testCase.count : 0;
-  const expectedSteps = testCase.matchers ? expectedFiles * 20 : 0;
+  const expectedSteps = testCase.matchers === true ? expectedFiles * 20 : 0;
   const started = performance.now();
   const result = spawnSync(
     process.execPath,

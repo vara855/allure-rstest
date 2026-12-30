@@ -3,14 +3,25 @@ import { parseTestPlan } from 'allure-js-commons/sdk/reporter';
 
 import { existsInTestPlan, type RstestTestLike } from './utils.js';
 import { isAllureDisabled } from './env.js';
-import AllureRstestReporter, { type AllureRstestReporterConfig } from './reporter.js';
+import AllureRstestReporter, {
+  type AllureRstestReporterConfig,
+} from './reporter.js';
 
 export { default as AllureRstestReporter } from './reporter.js';
 export type { AllureRstestReporterConfig } from './reporter.js';
 
-export const allureEnv = (options: AllureRstestReporterConfig = {}): Record<string, string> => ({
-  ALLURE_RSTEST_REPORT_MATCHERS: options.reportMatchers === false ? '0' : '1',
-  ...(options.enabled === undefined ? {} : { ALLURE_ENABLED: options.enabled ? '1' : '0' }),
+export const allureEnv = (
+  options: AllureRstestReporterConfig = {},
+): Record<string, string> => ({
+  ALLURE_RSTEST_REPORT_MATCHERS:
+    options.reportMatchers === 'failed'
+      ? 'failed'
+      : options.reportMatchers === false
+        ? '0'
+        : '1',
+  ...(options.enabled === undefined
+    ? {}
+    : { ALLURE_ENABLED: options.enabled ? '1' : '0' }),
   ...(process.env.ALLURE_TESTPLAN_PATH ? { ALLURE_RSTEST_TESTPLAN: '1' } : {}),
 });
 
@@ -20,17 +31,27 @@ export const allureBrowserCommands = (): NonNullable<
   if (!process.env.ALLURE_TESTPLAN_PATH) return {};
   const plan = parseTestPlan();
   return {
-    allureRstestReadTestPlan: (ctx: BrowserCommandContext, test: RstestTestLike) =>
-      existsInTestPlan({ ...test, project: ctx.projectName, testPath: ctx.testPath }, plan),
+    allureRstestReadTestPlan: (
+      ctx: BrowserCommandContext,
+      test: RstestTestLike,
+    ) =>
+      existsInTestPlan(
+        { ...test, project: ctx.projectName, testPath: ctx.testPath },
+        plan,
+      ),
   };
 };
 
-const addSetup = <T extends Pick<RstestConfig, 'setupFiles' | 'browser' | 'env'>>(
+const addSetup = <
+  T extends Pick<RstestConfig, 'setupFiles' | 'browser' | 'env'>,
+>(
   config: T,
-  reportMatchers: boolean,
+  reportMatchers: boolean | 'failed',
 ): T => {
   const browser = config.browser;
-  const setup = browser?.enabled ? 'allure-rstest/browser/setup' : 'allure-rstest/setup';
+  const setup = browser?.enabled
+    ? 'allure-rstest/browser/setup'
+    : 'allure-rstest/setup';
   const files = config.setupFiles ?? [];
   const entries = Array.isArray(files) ? files : [files];
   const setupFiles = entries.includes(setup) ? entries : [...entries, setup];

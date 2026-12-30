@@ -198,6 +198,7 @@ const createJsonReplacer = () => {
   const parents: unknown[] = [];
 
   return function (this: unknown, _: string, value: unknown): unknown {
+    if (typeof value === 'string') return value.slice(0, MAX_VALUE_LENGTH + 1);
     if (typeof value === 'bigint') {
       return `${value}n`;
     }
@@ -241,6 +242,19 @@ const createJsonReplacer = () => {
       return Array.isArray(value) ? '[Array]' : '[Object]';
     }
 
+    if (Array.isArray(value)) {
+      if (value.length > MAX_VALUE_LENGTH) value = value.slice(0, MAX_VALUE_LENGTH);
+    } else {
+      const keys = Object.keys(value);
+      if (keys.length > MAX_VALUE_LENGTH) {
+        const preview = Object.create(null);
+        for (const key of keys.slice(0, MAX_VALUE_LENGTH)) {
+          preview[key] = (value as Record<string, unknown>)[key];
+        }
+        preview['...'] = '<truncated>';
+        value = preview;
+      }
+    }
     parents.push(value);
 
     return value;
@@ -249,7 +263,7 @@ const createJsonReplacer = () => {
 
 const formatValue = (value: unknown): string => {
   if (typeof value === 'string') {
-    return limitString(JSON.stringify(value), MAX_VALUE_LENGTH);
+    return limitString(JSON.stringify(value.slice(0, MAX_VALUE_LENGTH + 1)), MAX_VALUE_LENGTH);
   }
 
   if (typeof value === 'number' || typeof value === 'boolean' || value === null || value === undefined) {
@@ -328,14 +342,15 @@ const sendMatcherMessage = (message: RuntimeMessage) => {
   void runtime.sendMessage?.(matcherMessage);
 };
 
-const startMatcherStep = (name: string): StepStop => {
-  sendMatcherMessage({
+const failedOnly = process.env.ALLURE_RSTEST_REPORT_MATCHERS === 'failed';
+
+const startMatcherStep = (name: () => string): StepStop => {
+  const start = Date.now();
+  const emitStart = () => sendMatcherMessage({
     type: 'step_start',
-    data: {
-      name,
-      start: Date.now(),
-    },
+    data: { name: name(), start },
   });
+  if (!failedOnly) emitStart();
 
   let stopped = false;
 
@@ -345,6 +360,10 @@ const startMatcherStep = (name: string): StepStop => {
     }
 
     stopped = true;
+    if (failedOnly) {
+      if (status === Status.PASSED) return;
+      emitStart();
+    }
     sendMatcherMessage({
       type: 'step_stop',
       data: {
@@ -467,7 +486,7 @@ const buildMatcherStepName = (
 
 const runMatcherStep = <T>(
   task: RstestTask,
-  name: string,
+  name: () => string,
   body: () => T,
 ): T | PromiseLike<Awaited<T>> | Promise<Awaited<T>> => {
   const stop = startMatcherStep(name);
@@ -522,7 +541,7 @@ const wrapAssertionMethod = (
       return original.apply(this, args);
     }
 
-    return runMatcherStep(task, buildMatcherStepName(utils, this, assertionName, args, false), () =>
+    return runMatcherStep(task, () => buildMatcherStepName(utils, this, assertionName, args, false), () =>
       runWithNestedMatcherStepsSuppressed(utils, this, () => original.apply(this, args)),
     );
   });
@@ -556,7 +575,7 @@ const wrapAssertionProperty = (
       return originalGet.call(this);
     }
 
-    return runMatcherStep(task, buildMatcherStepName(utils, this, assertionName, [], true), () =>
+    return runMatcherStep(task, () => buildMatcherStepName(utils, this, assertionName, [], true), () =>
       runWithNestedMatcherStepsSuppressed(utils, this, () => originalGet.call(this)),
     );
   });
@@ -604,7 +623,7 @@ const wrapBrowserElementExpect = (
         const assertionTask = task ?? getCurrentRstestTask();
         if (!assertionTask) return member.apply(target, args);
 
-        const name = `expect.element(${formatLocator(locator)}).${negate ? 'not.' : ''}${String(property)}(${formatArguments(args)})`;
+        const name = () => `expect.element(${formatLocator(locator)}).${negate ? 'not.' : ''}${String(property)}(${formatArguments(args)})`;
         return runMatcherStep(assertionTask, name, () =>
           member.apply(target, args),
         );
