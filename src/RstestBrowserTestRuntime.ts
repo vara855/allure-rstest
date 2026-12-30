@@ -1,22 +1,19 @@
 import type { AttachmentOptions } from 'allure-js-commons';
 import type { RuntimeMessage } from 'allure-js-commons/sdk';
 import { uint8ArrayToBase64 } from 'allure-js-commons/sdk';
-import { MessageTestRuntime } from 'allure-js-commons/sdk/runtime';
+import { BaseRstestTestRuntime } from './runtime.js';
 
 const toBase64 = (content: Buffer | Uint8Array | string): string =>
   typeof content === 'string'
     ? uint8ArrayToBase64(new TextEncoder().encode(content))
     : uint8ArrayToBase64(content instanceof Uint8Array ? content : new Uint8Array(content));
 
-/**
- * Browser runtime. Per-test metadata is a documented v1 limitation: the browser has no
- * AsyncLocalStorage, so `getCurrentTask()` cannot resolve the running test, and messages
- * are not routed into `task.meta`. The class keeps browser-safe attachment handling and
- * a no-op `sendMessage` so the Allure API is usable without throwing.
- */
-export class RstestBrowserTestRuntime extends MessageTestRuntime {
-  sendMessage(_message: RuntimeMessage): Promise<void> {
-    return Promise.resolve();
+export class RstestBrowserTestRuntime extends BaseRstestTestRuntime {
+  override sendMessageSync(message: RuntimeMessage): void {
+    if (message.type === 'attachment_path' || message.type === 'global_attachment_path') {
+      throw new Error('allure-rstest: path attachments are unavailable in browser mode.');
+    }
+    super.sendMessageSync(message);
   }
 
   async attachment(name: string, content: Buffer | Uint8Array | string, options: AttachmentOptions) {
