@@ -44,7 +44,7 @@ export const createRstestConfig = (
   const setupPath = browser ? browserSetupModulePath : setupModulePath;
   const setupLine = withoutSetup ? '' : `setupFiles: ["${setupPath}"],`;
   const browserBlock = browser
-    ? 'browser: { provider: "playwright", enabled: true, headless: true },'
+    ? 'browser: { provider: "playwright", enabled: true, headless: true, port: 0 },'
     : '';
 
   return `

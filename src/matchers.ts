@@ -8,7 +8,7 @@ import { getMessageAndTraceFromError, getStatusFromError } from 'allure-js-commo
 import { getGlobalTestRuntime } from 'allure-js-commons/sdk/runtime';
 
 import { flag, getAssertionPrototype, getExpectStatic } from './chai.js';
-import { getCurrentTask } from './currentTask.js';
+import { getCurrentTask } from './taskContext.js';
 import { markAsMatcherMessage } from './matcherMessages.js';
 
 type ChaiUtils = { flag: typeof flag };
@@ -41,6 +41,8 @@ type StepStop = (status: Status, error?: unknown) => void;
 const ALLURE_RSTEST_EXPECT_PATCHED = Symbol.for('allure.rstest.expectPatched');
 const ALLURE_RSTEST_EXPECT_EXTEND_PATCHED = Symbol.for('allure.rstest.expectExtendPatched');
 const ALLURE_RSTEST_EXPECT_WRAPPED = Symbol.for('allure.rstest.expectWrapped');
+
+const ALLURE_RSTEST_ELEMENT_WRAPPED = Symbol.for('allure.rstest.elementWrapped');
 
 const MAX_VALUE_LENGTH = 160;
 const MAX_VALUE_DEPTH = 2;
@@ -565,6 +567,82 @@ const wrapAssertionProperty = (
   });
 };
 
+const formatLocator = (locator: unknown) => {
+  try {
+    const value = (locator as { toString?: () => string })?.toString?.();
+
+    return value && value !== '[object Object]' ? value : 'element';
+  } catch {
+    return 'element';
+  }
+};
+
+const wrapBrowserElementExpect = (
+  value: unknown,
+  locator: unknown,
+  negate = false,
+  task = getCurrentRstestTask(),
+): unknown => {
+  if (!value || typeof value !== 'object') return value;
+
+  return new Proxy(value as Record<PropertyKey, unknown>, {
+    get(target, property, receiver) {
+      if (property === 'not') {
+        return wrapBrowserElementExpect(
+          target[property],
+          locator,
+          !negate,
+          task,
+        );
+      }
+
+      const member = Reflect.get(target, property, receiver);
+      if (typeof member !== 'function' || !String(property).startsWith('to'))
+        return member;
+
+      return (...args: unknown[]) => {
+        const assertionTask = task ?? getCurrentRstestTask();
+        if (!assertionTask) return member.apply(target, args);
+
+        const name = `expect.element(${formatLocator(locator)}).${negate ? 'not.' : ''}${String(property)}(${formatArguments(args)})`;
+        return runMatcherStep(assertionTask, name, () =>
+          member.apply(target, args),
+        );
+      };
+    },
+  });
+};
+
+const instrumentBrowserElement = () => {
+  const expectStatic = getExpectStatic();
+  const original = expectStatic.element;
+
+  if (
+    typeof original !== 'function' ||
+    (original as unknown as Record<PropertyKey, unknown>)[
+      ALLURE_RSTEST_ELEMENT_WRAPPED
+    ]
+  ) {
+    return;
+  }
+
+  const wrapped = function (
+    this: unknown,
+    locator: unknown,
+    ...args: unknown[]
+  ) {
+    const result = (original as (...args: unknown[]) => unknown).apply(this, [
+      locator,
+      ...args,
+    ]);
+    return wrapBrowserElementExpect(result, locator);
+  };
+  Object.defineProperty(wrapped, ALLURE_RSTEST_ELEMENT_WRAPPED, {
+    value: true,
+  });
+  expectStatic.element = wrapped;
+};
+
 const wrapDescriptor = (utils: ChaiUtils, prototype: AssertionPrototype, assertionName: string) => {
   if (SKIPPED_ASSERTION_METHODS.has(assertionName) || SKIPPED_ASSERTION_PROPERTIES.has(assertionName)) {
     return;
@@ -663,4 +741,5 @@ export const registerAllureRstestExpect = (): void => {
   instrumentWithTest(prototype);
   instrumentExistingAssertions(utils, prototype);
   instrumentExpectExtend(utils, prototype);
+  instrumentBrowserElement();
 };
