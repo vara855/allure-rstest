@@ -30,6 +30,7 @@ import { readAllureMeta, toRuntimeMessages } from './meta.js';
 import { isMatcherMessage } from './matcherMessages.js';
 import { getTestMetadata } from './utils.js';
 import { isAllureDisabled } from './env.js';
+import { FastFileSystemWriter } from './fastWriter.js';
 
 export type AllureRstestReporterConfig = ReporterConfig & {
   reportMatchers?: boolean;
@@ -39,6 +40,7 @@ export type AllureRstestReporterConfig = ReporterConfig & {
   maskSensitiveData?: boolean;
   /** Include Rstest console.error output as Allure global errors. */
   reportConsoleErrors?: boolean;
+  writerMode?: 'fast' | 'durable';
 };
 
 const DEFAULT_RESULTS_DIR = './allure-results';
@@ -64,6 +66,7 @@ export default class AllureRstestReporter implements Reporter {
       enabled,
       maskSensitiveData,
       reportConsoleErrors,
+      writerMode,
       ...rest
     } = config;
 
@@ -79,6 +82,8 @@ export default class AllureRstestReporter implements Reporter {
       throw new TypeError('allure-rstest: "maskSensitiveData" must be a boolean.');
     if (reportConsoleErrors !== undefined && typeof reportConsoleErrors !== 'boolean')
       throw new TypeError('allure-rstest: "reportConsoleErrors" must be a boolean.');
+    if (writerMode !== undefined && writerMode !== 'fast' && writerMode !== 'durable')
+      throw new TypeError('allure-rstest: "writerMode" must be "fast" or "durable".');
 
     this.#resultsDir = resultsDir ?? DEFAULT_RESULTS_DIR;
     this.#reportMatchers = reportMatchers ?? true;
@@ -88,7 +93,10 @@ export default class AllureRstestReporter implements Reporter {
     this.#reportConsoleErrors = reportConsoleErrors ?? false;
     this.#runtime = new ReporterRuntime({
       ...rest,
-      writer: createDefaultWriter({ resultsDir: this.#resultsDir }),
+      writer:
+        writerMode === 'fast' && !process.env.ALLURE_TEST_MODE
+          ? new FastFileSystemWriter({ resultsDir: this.#resultsDir })
+          : createDefaultWriter({ resultsDir: this.#resultsDir }),
       listeners,
     });
   }
