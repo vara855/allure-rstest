@@ -3,6 +3,7 @@ import { isGlobalRuntimeMessage } from 'allure-js-commons/sdk';
 import { BaseMessageTestRuntime } from 'allure-js-commons/sdk/runtime';
 
 import { getCurrentTask, type RstestTask } from './taskContext.js';
+import { isMatcherMessage, type AllureRstestMatcherRuntimeMessage } from './matcherMessages.js';
 
 export const ALLURE_RUNTIME_MESSAGES_META_KEY = 'allureRuntimeMessages';
 export const ALLURE_GLOBAL_RUNTIME_MESSAGES_META_KEY = 'allureGlobalRuntimeMessages';
@@ -25,6 +26,13 @@ const pushToMeta = (task: RstestTask, key: MetaKey, message: RuntimeMessage): vo
   const existing = task.meta[key];
   const messages = Array.isArray(existing) ? (existing as RuntimeMessage[]) : [];
   if (!Array.isArray(existing)) task.meta[key] = messages;
+  if (message.type === 'step_stop' && isMatcherMessage(message)) {
+    const last = messages.at(-1) as AllureRstestMatcherRuntimeMessage | undefined;
+    if (last?.type === 'step_start' && !last.matcherStop && isMatcherMessage(last)) {
+      last.matcherStop = message.data;
+      return;
+    }
+  }
   messages.push(message);
 };
 
