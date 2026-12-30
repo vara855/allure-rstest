@@ -24,7 +24,7 @@ if (isAllureDisabled()) {
 } else {
   assertSupportedRstestVersion();
   installApiWrapper();
-  registerAllureRstestExpect();
+  if (process.env.ALLURE_RSTEST_REPORT_MATCHERS !== '0') registerAllureRstestExpect();
 
   let testPlan: TestPlanV1 | undefined;
 

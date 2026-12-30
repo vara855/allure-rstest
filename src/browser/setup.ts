@@ -17,7 +17,7 @@ import { getPlanEntry } from '../chai.js';
 import { isBrowserTestInPlan } from './testPlan.js';
 
 if (!isAllureDisabled()) {
-  registerAllureRstestExpect();
+  if (process.env.ALLURE_RSTEST_REPORT_MATCHERS !== '0') registerAllureRstestExpect();
 
   beforeAll(() => {
     setGlobalTestRuntime(new RstestBrowserTestRuntime());
