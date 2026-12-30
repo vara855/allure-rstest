@@ -1,5 +1,6 @@
-import { expect, test } from '@rstest/core';
+import { expect, rs, test } from '@rstest/core';
 import { runRstestInlineTest } from '../harness.js';
+import { assertSupportedRstestVersion } from '../../src/diagnostics.js';
 
 test('explains a missing setup file on stderr', async () => {
   const { tests, stderr } = await runRstestInlineTest(
@@ -28,4 +29,13 @@ test('stays silent when the setup file is configured', async () => {
   });
 
   expect(stderr).not.toContain('setupFiles: ["allure-rstest/setup"]');
+});
+
+test('does not warn for the pinned Rstest version', () => {
+  const warning = rs.spyOn(console, 'warn').mockImplementation(() => {});
+
+  assertSupportedRstestVersion();
+
+  expect(warning).not.toHaveBeenCalled();
+  warning.mockRestore();
 });

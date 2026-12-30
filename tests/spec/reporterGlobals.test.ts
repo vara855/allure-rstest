@@ -21,7 +21,7 @@ const baseResult = (overrides: Record<string, unknown> = {}) => ({
   name: 'a test',
   testPath: '/tmp/proj/tests/a.test.ts',
   project: 'demo',
-  status: 'pass',
+  status: 'passed',
   duration: 10,
   meta: {},
   ...overrides,
@@ -33,6 +33,13 @@ const readGlobalErrors = (): unknown[] => {
     (JSON.parse(readFileSync(join(tempDir!, file), 'utf8')) as { errors: unknown[] }).errors,
   );
 };
+
+const readTestStatuses = (): string[] =>
+  readdirSync(tempDir!)
+    .filter((file) => file.endsWith('-result.json'))
+    .map(
+      (file) => (JSON.parse(readFileSync(join(tempDir!, file), 'utf8')) as { status: string }).status,
+    );
 
 test('writes global messages immediately, without relying on onTestRunEnd', () => {
   const reporter = new AllureRstestReporter({ resultsDir: resultsDir() });
@@ -75,4 +82,13 @@ test('resets the setup flag between runs', () => {
   } finally {
     console.error = originalError;
   }
+});
+
+test('accepts legacy pass and fail statuses', () => {
+  const reporter = new AllureRstestReporter({ resultsDir: resultsDir() });
+  reporter.onTestRunStart();
+  reporter.onTestCaseResult(baseResult({ status: 'pass' }));
+  reporter.onTestCaseResult(baseResult({ testId: 't2', status: 'fail' }));
+
+  expect(readTestStatuses()).toEqual(expect.arrayContaining(['passed', 'broken']));
 });
