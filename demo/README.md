@@ -51,13 +51,7 @@ npm run allure:open  # npx allure open ./allure-report
 
 ## Configuration
 
-See `rstest.config.ts`. Two inline projects share one `AllureRstestReporter` writing to
-`./allure-results`:
-
-- `node` — the demo tests, with `setupFiles: ["allure-rstest/setup"]`
-- `browser` — Browser Mode (Playwright, headless), with `setupFiles: ["allure-rstest/browser/setup"]`
-
-Note: Browser Mode is experimental and, as of the current v1, cannot resolve the running test
-(no AsyncLocalStorage in the browser), so per-test Allure metadata is not captured. The browser
-tests therefore verify that the Allure API is usable and that results are produced, rather than
-asserting per-test metadata.
+The `withAllure` helper in `rstest.config.ts` selects the setup for each inline project.
+Both projects write to `./allure-results`. The deliberate failure makes the command exit
+with status 1. Expect five passing tests, one failure and one skip. Open the browser
+results to inspect the nested user agent attachment and the two locator assertions.
