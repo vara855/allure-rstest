@@ -60,3 +60,15 @@ test('rejects a non-boolean cleanResults', () => {
     /cleanResults/,
   );
 });
+
+test('rejects a non-boolean maskSensitiveData', () => {
+  expect(() =>
+    new AllureRstestReporter({ maskSensitiveData: 'yes' as unknown as boolean }),
+  ).toThrow(/maskSensitiveData/);
+});
+
+test('rejects a non-boolean reportConsoleErrors', () => {
+  expect(() =>
+    new AllureRstestReporter({ reportConsoleErrors: 'yes' as unknown as boolean }),
+  ).toThrow(/reportConsoleErrors/);
+});

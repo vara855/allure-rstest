@@ -15,7 +15,7 @@ import {
   getThreadLabel,
   md5,
 } from 'allure-js-commons/sdk/reporter';
-import type { Reporter, TestCaseInfo, TestResult } from '@rstest/core';
+import type { Reporter, TestCaseInfo, TestResult, UserConsoleLog } from '@rstest/core';
 
 import {
   ALLURE_GLOBAL_RUNTIME_MESSAGES_META_KEY,
@@ -35,6 +35,10 @@ export type AllureRstestReporterConfig = ReporterConfig & {
   reportMatchers?: boolean;
   cleanResults?: boolean;
   enabled?: boolean;
+  /** Redact parameter values and matcher step arguments before writing results. */
+  maskSensitiveData?: boolean;
+  /** Include Rstest console.error output as Allure global errors. */
+  reportConsoleErrors?: boolean;
 };
 
 const DEFAULT_RESULTS_DIR = './allure-results';
@@ -47,10 +51,21 @@ export default class AllureRstestReporter implements Reporter {
   #reportMatchers: boolean;
   #cleanResults: boolean;
   #enabled: boolean;
+  #maskSensitiveData: boolean;
+  #reportConsoleErrors: boolean;
   #sawSetupFlag = false;
 
   constructor(config: AllureRstestReporterConfig = {}) {
-    const { listeners, resultsDir, reportMatchers, cleanResults, enabled, ...rest } = config;
+    const {
+      listeners,
+      resultsDir,
+      reportMatchers,
+      cleanResults,
+      enabled,
+      maskSensitiveData,
+      reportConsoleErrors,
+      ...rest
+    } = config;
 
     if (resultsDir !== undefined && typeof resultsDir !== 'string')
       throw new TypeError('allure-rstest: "resultsDir" must be a string.');
@@ -60,11 +75,17 @@ export default class AllureRstestReporter implements Reporter {
       throw new TypeError('allure-rstest: "cleanResults" must be a boolean.');
     if (enabled !== undefined && typeof enabled !== 'boolean')
       throw new TypeError('allure-rstest: "enabled" must be a boolean.');
+    if (maskSensitiveData !== undefined && typeof maskSensitiveData !== 'boolean')
+      throw new TypeError('allure-rstest: "maskSensitiveData" must be a boolean.');
+    if (reportConsoleErrors !== undefined && typeof reportConsoleErrors !== 'boolean')
+      throw new TypeError('allure-rstest: "reportConsoleErrors" must be a boolean.');
 
     this.#resultsDir = resultsDir ?? DEFAULT_RESULTS_DIR;
     this.#reportMatchers = reportMatchers ?? true;
     this.#cleanResults = cleanResults ?? true;
     this.#enabled = enabled ?? !isAllureDisabled();
+    this.#maskSensitiveData = maskSensitiveData ?? false;
+    this.#reportConsoleErrors = reportConsoleErrors ?? false;
     this.#runtime = new ReporterRuntime({
       ...rest,
       writer: createDefaultWriter({ resultsDir: this.#resultsDir }),
@@ -96,11 +117,20 @@ export default class AllureRstestReporter implements Reporter {
 
     const globalMessages = meta[ALLURE_GLOBAL_RUNTIME_MESSAGES_META_KEY];
     if (Array.isArray(globalMessages) && globalMessages.length)
-      this.#runtime.applyGlobalRuntimeMessages(globalMessages);
+      this.#runtime.applyGlobalRuntimeMessages(
+        this.#maskSensitiveData
+          ? maskSensitiveMessages(globalMessages as RuntimeMessage[])
+          : (globalMessages as RuntimeMessage[]),
+      );
 
     const { projectName, specPath, fullName, legacyFullName, name, suitePath, labels, links } =
       getTestMetadata(result);
-    const uuid = this.#runtime.startTest({ name, start: this.#startTimes.get(result.testId) });
+    const uuid = this.#runtime.startTest({
+      name,
+      start: this.#startTimes.get(result.testId),
+    });
+
+    const retryErrors = getRetryErrors(result);
 
     this.#runtime.updateTest(uuid, (test) => {
       const titlePath = [...specPath.split('/'), ...suitePath];
@@ -117,18 +147,53 @@ export default class AllureRstestReporter implements Reporter {
       test.labels.push(getPackageLabel(result.testPath));
       test.links.push(...links);
       if (result.project) test.parameters.push({ name: 'project', value: result.project });
-      if (result.retryCount)
-        test.parameters.push({ name: 'retry', value: String(result.retryCount), excluded: true });
-      applyStatus(test, result);
+      if (result.retryCount !== undefined)
+        test.parameters.push({
+          name: 'retry',
+          value: String(result.retryCount),
+          excluded: true,
+        });
+      applyStatus(test, result, this.#maskSensitiveData);
     });
 
     const runtimeMessages = meta[ALLURE_RUNTIME_MESSAGES_META_KEY];
-    const rawRuntimeMessages = Array.isArray(runtimeMessages) ? (runtimeMessages as RuntimeMessage[]) : [];
+    const rawRuntimeMessages = Array.isArray(runtimeMessages)
+      ? (runtimeMessages as RuntimeMessage[])
+      : [];
     const filtered = this.#reportMatchers
       ? rawRuntimeMessages
       : rawRuntimeMessages.filter((message) => !isMatcherMessage(message));
-    const messages = [...toRuntimeMessages(readAllureMeta(meta) ?? {}), ...filtered];
+    const messages = this.#maskSensitiveData
+      ? maskSensitiveMessages([...toRuntimeMessages(readAllureMeta(meta) ?? {}), ...filtered])
+      : [...toRuntimeMessages(readAllureMeta(meta) ?? {}), ...filtered];
     if (messages.length) this.#runtime.applyRuntimeMessages(uuid, messages);
+    for (const [index, error] of retryErrors.entries()) {
+      const retryCount = error.retryCount ?? index;
+      const attempt = retryCount + 1;
+      const stepUuid = this.#runtime.startStep(uuid, undefined, {
+        name: `Attempt ${attempt}`,
+        status: Status.FAILED,
+        statusDetails: this.#maskSensitiveData
+          ? maskStatusDetails(getMessageAndTraceFromError(error))
+          : getMessageAndTraceFromError(error),
+      });
+      if (stepUuid) {
+        for (const attachment of result.attachments ?? []) {
+          if (attachment.retryCount !== retryCount || !attachment.path) continue;
+          this.#runtime.writeAttachment(uuid, stepUuid, attachment.name, attachment.path, {
+            contentType: attachment.contentType ?? 'application/octet-stream',
+          });
+        }
+      }
+      if (stepUuid) this.#runtime.stopStep(stepUuid);
+    }
+    for (const attachment of result.attachments ?? []) {
+      if (attachment.retryCount !== undefined && attachment.retryCount !== result.retryCount) continue;
+      if (!attachment.path) continue;
+      this.#runtime.writeAttachment(uuid, undefined, attachment.name, attachment.path, {
+        contentType: attachment.contentType ?? 'application/octet-stream',
+      });
+    }
     this.#runtime.updateTest(uuid, (test) => normalizeSingleLabels(test));
     this.#runtime.stopTest(uuid, { duration: result.duration ?? 0 });
     this.#runtime.writeTest(uuid);
@@ -142,39 +207,112 @@ export default class AllureRstestReporter implements Reporter {
     }
   }
 
+  onUserConsoleLog(log: UserConsoleLog): void {
+    if (!this.#enabled || !this.#reportConsoleErrors || log.type !== 'stderr') return;
+    const details = this.#maskSensitiveData
+      ? maskStatusDetails({ message: log.content, trace: log.trace })
+      : { message: log.content, trace: log.trace };
+    this.#runtime.applyGlobalRuntimeMessages([{ type: 'global_error', data: details }]);
+  }
+
   onTestSuiteResult(result: TestResult): void {
     if (!this.#enabled) return;
-    const messages = (result.errors ?? []).map(
-      (error): RuntimeMessage => ({
-        type: 'global_error',
-        data: {
-          ...getMessageAndTraceFromError(error),
-          message: error.message
-            ? `${result.name} hook failed: ${error.message}`
-            : `${result.name} hook failed`,
-        },
-      }),
-    );
+    const messages = (result.errors ?? []).map((error): RuntimeMessage => {
+      const details = getMessageAndTraceFromError(error);
+      const data = {
+        ...details,
+        message: error.message
+          ? `${result.name} hook failed: ${error.message}`
+          : `${result.name} hook failed`,
+      };
+      return { type: 'global_error', data: this.#maskSensitiveData ? maskStatusDetails(data) : data };
+    });
     if (messages.length) this.#runtime.applyGlobalRuntimeMessages(messages);
   }
 }
 
 const toThreadName = (workerId: unknown): string | undefined =>
-  typeof workerId === 'string' || typeof workerId === 'number'
-    ? `rstest-worker-${workerId}`
-    : undefined;
+  typeof workerId === 'string' || typeof workerId === 'number' ? `rstest-worker-${workerId}` : undefined;
+
+const MASKED_VALUE = '[masked]';
+
+const maskSensitiveMessages = (messages: RuntimeMessage[]): RuntimeMessage[] =>
+  messages.map((message) => {
+    if (isMatcherMessage(message) && message.type === 'step_start') {
+      return {
+        ...message,
+        data: { ...message.data, name: '[masked assertion]' },
+      };
+    }
+    if ((message.type === 'metadata' || message.type === 'step_metadata') && message.data.parameters) {
+      return {
+        ...message,
+        data: {
+          ...message.data,
+          parameters: message.data.parameters.map((parameter) => ({
+            ...parameter,
+            value: MASKED_VALUE,
+          })),
+        },
+      };
+    }
+    if (message.type === 'step_stop' && message.data.statusDetails) {
+      return {
+        ...message,
+        data: {
+          ...message.data,
+          statusDetails: { message: MASKED_VALUE, trace: MASKED_VALUE },
+        },
+      };
+    }
+    if (message.type === 'global_error') {
+      return { ...message, data: maskStatusDetails(message.data) };
+    }
+    return message;
+  });
+
+const getRetryErrors = (result: TestResult): Array<NonNullable<TestResult['retryErrors']>[number]> => {
+  const retryErrors =
+    result.retryErrors ?? result.errors?.filter((error) => error.retryCount !== undefined);
+  const grouped = new Map<number, NonNullable<TestResult['retryErrors']>[number]>();
+  for (const error of retryErrors ?? []) {
+    const retryCount = error.retryCount ?? 0;
+    if (retryCount < (result.retryCount ?? 0) && !grouped.has(retryCount))
+      grouped.set(retryCount, error);
+  }
+  return [...grouped.entries()].sort(([left], [right]) => left - right).map(([, error]) => error);
+};
+
+const maskStatusDetails = (details: StatusDetails): StatusDetails => ({
+  ...details,
+  ...(details.message === undefined ? {} : { message: MASKED_VALUE }),
+  ...(details.trace === undefined ? {} : { trace: MASKED_VALUE }),
+  ...(details.actual === undefined ? {} : { actual: MASKED_VALUE }),
+  ...(details.expected === undefined ? {} : { expected: MASKED_VALUE }),
+});
 
 const applyStatus = (
   test: { status?: Status; stage: Stage; statusDetails: StatusDetails },
-  result: Pick<TestResult, 'errors'> & { status: TestResult['status'] | 'pass' | 'fail' },
+  result: Pick<TestResult, 'errors' | 'retryCount'> & {
+    status: TestResult['status'] | 'pass' | 'fail';
+  },
+  maskSensitiveData = false,
 ): void => {
   if (result.status === 'pass' || result.status === 'passed') {
     test.status = Status.PASSED;
     test.stage = Stage.FINISHED;
   } else if (result.status === 'fail' || result.status === 'failed') {
-    const [error] = result.errors ?? [];
+    const errors = result.errors ?? [];
+    const error =
+      errors.find(
+        (candidate) => result.retryCount !== undefined && candidate.retryCount === result.retryCount,
+      ) ?? errors[0];
     test.status = error ? getStatusFromError(error) : Status.BROKEN;
-    test.statusDetails = error ? getMessageAndTraceFromError(error) : {};
+    test.statusDetails = error
+      ? maskSensitiveData
+        ? maskStatusDetails(getMessageAndTraceFromError(error))
+        : getMessageAndTraceFromError(error)
+      : {};
     test.stage = Stage.FINISHED;
   } else {
     test.status = Status.SKIPPED;

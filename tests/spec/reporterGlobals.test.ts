@@ -58,6 +58,23 @@ test('writes global messages immediately, without relying on onTestRunEnd', () =
   expect(readGlobalErrors()).toEqual([expect.objectContaining({ message: 'boom' })]);
 });
 
+test('reports console errors only when enabled', () => {
+  const reporter = new AllureRstestReporter({ resultsDir: resultsDir(), reportConsoleErrors: true });
+  reporter.onTestRunStart();
+  reporter.onUserConsoleLog({
+    content: 'console boom',
+    name: 'console.error',
+    testPath: '/tmp/proj/tests/a.test.ts',
+    project: 'demo',
+    type: 'stderr',
+    relativeTestPath: 'tests/a.test.ts',
+  });
+
+  expect(readGlobalErrors()).toEqual(
+    expect.arrayContaining([expect.objectContaining({ message: 'console boom' })]),
+  );
+});
+
 test('resets the setup flag between runs', () => {
   const reporter = new AllureRstestReporter({ resultsDir: resultsDir() });
   const warnings: string[] = [];
