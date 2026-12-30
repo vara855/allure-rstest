@@ -161,7 +161,7 @@ setupFiles: ['allure-rstest/browser/setup'],
   a browser test are no-ops. Browser mode runs the tests and produces results, but steps,
   attachments and labels are not reported per test.
 - The integration relies on an internal rstest detail (`globalThis["@rstest/core"]`) and
-  is verified against `@rstest/core@0.11.12`. On a minor version mismatch the package
+  is verified against `@rstest/core@1.0.1`. On a minor version mismatch the package
   prints a warning.
 
 ## Contribution

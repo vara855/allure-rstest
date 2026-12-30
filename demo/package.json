@@ -10,8 +10,8 @@
     "allure:open": "npx allure open ./allure-report"
   },
   "devDependencies": {
-    "@rstest/browser": "^0.12.0",
-    "@rstest/core": "^0.12.0",
+    "@rstest/browser": "^1.0.1",
+    "@rstest/core": "^1.0.1",
     "allure-commandline": "^2.43.0",
     "allure-js-commons": "^3.12.1",
     "allure-rstest": "file:..",

@@ -166,12 +166,12 @@ const toThreadName = (workerId: unknown): string | undefined =>
 
 const applyStatus = (
   test: { status?: Status; stage: Stage; statusDetails: StatusDetails },
-  result: TestResult,
+  result: Pick<TestResult, 'errors'> & { status: TestResult['status'] | 'pass' | 'fail' },
 ): void => {
-  if (result.status === 'pass') {
+  if (result.status === 'pass' || result.status === 'passed') {
     test.status = Status.PASSED;
     test.stage = Stage.FINISHED;
-  } else if (result.status === 'fail') {
+  } else if (result.status === 'fail' || result.status === 'failed') {
     const [error] = result.errors ?? [];
     test.status = error ? getStatusFromError(error) : Status.BROKEN;
     test.statusDetails = error ? getMessageAndTraceFromError(error) : {};
