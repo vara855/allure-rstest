@@ -2,31 +2,37 @@ import { join } from 'node:path';
 import { expect, test } from '@rstest/core';
 import { runRstestInlineTest } from '../harness.js';
 
-const hasPlaywright = await import('playwright')
-  .then(() => true)
-  .catch(() => false);
+const hasPlaywright = await import('playwright').then(() => true).catch(() => false);
 
 const config = (resultsDir: string, distDir: string) => `
   import { defineConfig } from "@rstest/core";
-  import { withAllure } from "${distDir}/config.js";
+  import { AllureRstestReporter, allureBrowserCommands, allureEnv } from "${distDir}/config.js";
 
-  const config = withAllure(defineConfig({
+  const options = { resultsDir: "${resultsDir}" };
+  export default defineConfig({
+    reporters: [new AllureRstestReporter(options)],
     projects: [
-      { name: "node", include: ["spec/node.test.ts"] },
+      {
+        name: "node",
+        include: ["spec/node.test.ts"],
+        setupFiles: ["${distDir}/setup.js"],
+        env: allureEnv(options),
+      },
       {
         name: "chromium",
         include: ["spec/browser.test.ts"],
-        browser: { provider: "playwright", enabled: true, headless: true, port: 0 },
+        setupFiles: ["${distDir}/browser/setup.js"],
+        env: allureEnv(options),
+        browser: {
+          provider: "playwright",
+          enabled: true,
+          headless: true,
+          port: 0,
+          commands: allureBrowserCommands(),
+        },
       },
     ],
-  }), { resultsDir: "${resultsDir}" });
-  export default {
-    ...config,
-    projects: config.projects?.map((project) => typeof project === "string" ? project : {
-      ...project,
-      setupFiles: [project.browser ? "${distDir}/browser/setup.js" : "${distDir}/setup.js"],
-    }),
-  };
+  });
 `;
 
 test.skipIf(!hasPlaywright)('filters node and chromium tests from one test plan', async () => {
@@ -65,7 +71,11 @@ test.skipIf(!hasPlaywright)('filters node and chromium tests from one test plan'
         ],
       }),
     },
-    { env: (testDir) => ({ ALLURE_TESTPLAN_PATH: join(testDir, 'testplan.json') }) },
+    {
+      env: (testDir) => ({
+        ALLURE_TESTPLAN_PATH: join(testDir, 'testplan.json'),
+      }),
+    },
   );
   const { tests } = result;
   expect(result.exitCode, result.stdout + result.stderr).toBe(0);
