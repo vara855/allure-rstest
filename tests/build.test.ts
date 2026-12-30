@@ -2,7 +2,15 @@ import { existsSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { describe, expect, test } from '@rstest/core';
 
-const ENTRIES = ['index', 'sync', 'setup', 'reporter', 'browser/index', 'browser/setup'];
+const ENTRIES = [
+  'index',
+  'config',
+  'sync',
+  'setup',
+  'reporter',
+  'browser/index',
+  'browser/setup',
+];
 
 describe('build output', () => {
   test.each(ENTRIES)('emits %s.js', (entry) => {

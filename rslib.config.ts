@@ -12,6 +12,7 @@ export default defineConfig({
     tsconfigPath: './tsconfig.build.json',
     entry: {
       index: './src/index.ts',
+      config: './src/config.ts',
       sync: './src/sync.ts',
       setup: './src/setup.ts',
       reporter: './src/reporter.ts',
