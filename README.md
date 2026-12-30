@@ -164,6 +164,35 @@ await squad('alpha');
 
 Masking leaves test titles, explicit step names, labels, links, screenshots and attachment contents visible. It does not redact the terminal or other reporters. Review artifacts before sharing them.
 
+## Performance
+
+For fast local runs, use `withAllure(config, { enabled: false })` or set
+`ALLURE_ENABLED=false`. For CI reports that need manual steps and attachments,
+`withAllure(config, { reportMatchers: false })` skips automatic assertion instrumentation
+in the workers. With manual setup, the same reporter option filters steps after collection.
+
+| Workload | Rstest alone | Default Allure | Allure without matcher steps |
+|---|---:|---:|---:|
+| Node.js, 200 tests | 340 ms | 2,070 ms (+1,730 ms) | 1,762 ms (+1,422 ms) |
+| Headless Chromium, 50 tests | 945 ms | 1,741 ms (+797 ms) | 1,466 ms (+521 ms) |
+
+Each test runs 20 passing `expect(j).toBe(j)` checks in a single spec. Default Allure
+produced 865 kB of result JSON in Node.js and 223 kB in Chromium. Disabling matcher
+steps reduced this to 173 kB and 50 kB. The same setting on commit `8e59e75`
+took 1,851 ms and 1,613 ms respectively. The Node.js timing ranges overlap.
+
+These are end-to-end medians from five fresh CLI processes per case after one warm-up,
+with rotating run order, the default Rstest reporter and an empty output directory.
+The measurements include startup, compilation and result writes. They exclude report
+rendering and uploads. The Allure SDK syncs each result file to disk, so storage speed
+and test count matter. These short tests emphasize fixed costs. Measure your own suite
+before estimating CI time.
+
+Measured on an Apple M1 Pro running macOS arm64, Node.js 24.13.1 and Rstest 1.0.1.
+To reproduce from a checkout, run `npm ci`, `npx playwright install chromium`,
+`npm run build` and `node scripts/benchmark.mjs`. Optionally pass the path to an older
+build's `dist` directory as the first argument to compare the disabled matcher path.
+
 ## Disabling
 
 Use `withAllure(config, { enabled: false })` to leave the original configuration untouched.
