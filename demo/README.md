@@ -51,7 +51,9 @@ npm run allure:open  # npx allure open ./allure-report
 
 ## Configuration
 
-The `withAllure` helper in `rstest.config.ts` selects the setup for each inline project.
+`rstest.config.ts` registers one reporter and selects a setup file for each project.
+`allureEnv(options)` passes worker settings to both projects. The browser also uses
+`allureBrowserCommands()` to check test plan membership on the host.
 Both projects write to `./allure-results`. The deliberate failure makes the command exit
 with status 1. Expect five passing tests, one failure and one skip. Open the browser
 results to inspect the nested user agent attachment and the two locator assertions.
