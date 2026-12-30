@@ -25,6 +25,8 @@ const cases = ['node', 'browser'].flatMap((mode) => {
     { name: mode + ' plain', mode, count },
     { name: mode + ' default', mode, count, dist: currentDist, matchers: true },
     { name: mode + ' off', mode, count, dist: currentDist },
+    { name: mode + ' fast', mode, count, dist: currentDist, matchers: true, writerMode: 'fast' },
+    { name: mode + ' fast off', mode, count, dist: currentDist, writerMode: 'fast' },
     ...(oldDist ? [{ name: mode + ' old off', mode, count, dist: oldDist }] : []),
   ];
 });
@@ -37,14 +39,15 @@ for (let i = 0; i < ${count}; i++) {
 }
 `;
 
-const configSource = ({ mode, dist, matchers = false }) => {
+const configSource = ({ mode, dist, matchers = false, writerMode }) => {
   const base = { include: ['spec/**/*.test.ts'], reporters: ['default'] };
   if (mode === 'browser')
     base.browser = { enabled: true, provider: 'playwright', headless: true, port: 0 };
   if (!dist) return `export default ${JSON.stringify(base)};`;
   const path = dist.replaceAll('\\', '/');
+  const options = { reportMatchers: matchers, ...(writerMode ? { writerMode } : {}) };
   return `import { withAllure } from ${JSON.stringify(path + '/config.js')};
-const config = withAllure(${JSON.stringify(base)}, { reportMatchers: ${matchers} });
+const config = withAllure(${JSON.stringify(base)}, ${JSON.stringify(options)});
 config.setupFiles = config.setupFiles.map(file => file.replace("allure-rstest", ${JSON.stringify(path)}) + ".js");
 export default config;`;
 };
@@ -85,7 +88,10 @@ const run = (testDir, testCase) => {
   for (const file of files) {
     const data = readFileSync(join(resultsDir, file.name));
     bytes += data.byteLength;
-    steps += JSON.parse(data).steps?.length ?? 0;
+    const result = JSON.parse(data);
+    if (result.status !== 'passed')
+      throw new Error(`${testCase.name}: expected passed status, got ${result.status}`);
+    steps += result.steps?.length ?? 0;
   }
   if (steps !== expectedSteps)
     throw new Error(`${testCase.name}: expected ${expectedSteps} steps, got ${steps}`);
