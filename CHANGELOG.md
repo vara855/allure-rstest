@@ -2,6 +2,22 @@
 
 All notable changes to this project will be documented in this file. See [commit-and-tag-version](https://github.com/absolute-version/commit-and-tag-version) for commit guidelines.
 
+## [0.1.0](https://github.com/vara855/allure-rstest/compare/v0.0.2...v0.1.0) (2026-12-31)
+
+### Features
+
+* **browser:** report runtime messages, element assertions and task-bound steps ([b2862a8](https://github.com/vara855/allure-rstest/commit/b2862a87cb93d3498b054cd440c3297d0d6483c0))
+* **config:** configure Node and browser projects with withAllure and shared test plans ([d5e1ed4](https://github.com/vara855/allure-rstest/commit/d5e1ed45a67b72398078a68331b4eb0fb5ff41af))
+* **config:** expose manual worker and browser configuration helpers ([f6d2adb](https://github.com/vara855/allure-rstest/commit/f6d2adbc78b6c10c79da4abc96d35d797ec6d672))
+* **matchers:** report failures only and bound assertion previews ([3aab996](https://github.com/vara855/allure-rstest/commit/3aab996ca01afea010fe416a28ef3c5385ce19f0))
+* **reporter:** add opt-in fast atomic result writes ([73d5ac8](https://github.com/vara855/allure-rstest/commit/73d5ac82122695a4e0664720f7ad259d9d2d5e90))
+* **reporter:** capture retry attachments and add opt-in masking and stderr reporting ([a2a0eb2](https://github.com/vara855/allure-rstest/commit/a2a0eb28f8b1d84676c1298c90e2211200fe1345))
+* support Rstest 1.0.1 ([15c5f94](https://github.com/vara855/allure-rstest/commit/15c5f94d98f2d8f615da7cc3d32629c97e6fc0c5))
+
+### Bug Fixes
+
+* **testplan:** resolve nested selectors and declarative Allure IDs ([a341324](https://github.com/vara855/allure-rstest/commit/a3413247ce2b962f03dc6ab21ed073309e816ab1))
+
 ## [0.0.2](https://github.com/vara855/allure-rstest/compare/v0.0.1...v0.0.2) (2026-09-18)
 
 ### Features
