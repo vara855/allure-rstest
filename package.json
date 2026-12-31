@@ -11,7 +11,7 @@
     "testing",
     "testops"
   ],
-  "homepage": "https://allurereport.org/",
+  "homepage": "https://github.com/vara855/allure-rstest#readme",
   "license": "MIT",
   "repository": {
     "type": "git",
@@ -58,7 +58,8 @@
   },
   "files": [
     "dist",
-    "LICENSE"
+    "LICENSE",
+    "THIRD-PARTY-NOTICES.md"
   ],
   "scripts": {
     "build": "rslib",

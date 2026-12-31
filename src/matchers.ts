@@ -1,6 +1,6 @@
-/*
- * Ported from allure-vitest (https://github.com/allure-framework/allure-js),
- * Copyright Qameta Software, licensed under Apache-2.0.
+/*!
+ * @license Apache-2.0. Ported from allure-vitest (https://github.com/allure-framework/allure-js),
+ * Copyright Qameta Software. Modified for Rstest.
  */
 import { Status } from 'allure-js-commons';
 import type { RuntimeMessage } from 'allure-js-commons/sdk';

@@ -1,3 +1,7 @@
+/*!
+ * @license Apache-2.0. Ported from allure-vitest (https://github.com/allure-framework/allure-js),
+ * Copyright Qameta Software. Modified for Rstest.
+ */
 import * as allure from 'allure-js-commons';
 
 /** @deprecated use the api exported from "allure-rstest". */

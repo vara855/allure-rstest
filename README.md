@@ -341,3 +341,7 @@ Run `npx rstest run -c tests/rstest.worker.config.ts` for worker context tests.
 ## License
 
 MIT
+
+`allure-rstest` is not affiliated with Qameta Software or the Rstest team. It includes code
+ported from [`allure-js`](https://github.com/allure-framework/allure-js), licensed under
+Apache-2.0. See [THIRD-PARTY-NOTICES.md](THIRD-PARTY-NOTICES.md).
