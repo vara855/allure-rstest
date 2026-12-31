@@ -2,6 +2,13 @@
 
 All notable changes to this project will be documented in this file. See [commit-and-tag-version](https://github.com/absolute-version/commit-and-tag-version) for commit guidelines.
 
+## [0.1.1](https://github.com/vara855/allure-rstest/compare/v0.1.0...v0.1.1) (2026-12-31)
+
+### Bug Fixes
+
+* **license:** attribute code ported from allure-js ([f333e7b](https://github.com/vara855/allure-rstest/commit/f333e7b87ff3ae716f58f2d9f806253422eb5a18))
+* **package:** point the homepage to the docs site ([da4b305](https://github.com/vara855/allure-rstest/commit/da4b305a71a928b20d52b71c962f7580e72f0dad))
+
 ## [0.1.0](https://github.com/vara855/allure-rstest/compare/v0.0.2...v0.1.0) (2026-12-31)
 
 ### Features
